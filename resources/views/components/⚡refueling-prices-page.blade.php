@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\VereinsfliegerFuelPrices;
+use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 new class extends Component
@@ -8,12 +9,14 @@ new class extends Component
     /**
      * @return array<int, array{fuel: string, amount: string, vat_rate: string|null}>
      */
-    public function getPriceBoardEntriesProperty(): array
+    #[Computed]
+    public function priceBoardEntries(): array
     {
         return app(VereinsfliegerFuelPrices::class)->getCurrentPriceBoardEntries();
     }
 
-    public function getPriceBoardStandProperty(): string
+    #[Computed]
+    public function priceBoardStand(): string
     {
         return now()->format('d.m.Y');
     }
@@ -21,7 +24,8 @@ new class extends Component
     /**
      * @return array<string, int>
      */
-    public function getVatRateMarkersProperty(): array
+    #[Computed]
+    public function vatRateMarkers(): array
     {
         return collect($this->priceBoardEntries)
             ->pluck('vat_rate')

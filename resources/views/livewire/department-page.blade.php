@@ -12,7 +12,7 @@
         </div>
     @endif
 
-    <form wire:submit.prevent="store" x-data x-on:focusin.once="window.trackUmamiEvent('department_start')">
+    <form wire:submit="store" x-data x-on:focusin.once="window.trackUmamiEvent('department_start')">
         {{ $this->form }}
 
         <x-filament::button class="mt-4 w-full" type="submit">

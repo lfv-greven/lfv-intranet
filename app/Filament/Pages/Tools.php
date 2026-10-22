@@ -47,7 +47,7 @@ class Tools extends Page
             ->modalDescription('Wähle ein Mitglied aus. Der Reset-Link wird an die im Vereinsflieger hinterlegte E-Mail-Adresse gesendet.')
             ->modalWidth('4xl')
             ->modalSubmitActionLabel('Reset-Link senden')
-            ->form([
+            ->schema([
                 Select::make('vf_member_id')
                     ->label('Mitglied (Vereinsflieger)')
                     ->required()

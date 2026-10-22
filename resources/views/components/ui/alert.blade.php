@@ -38,7 +38,7 @@ $defaultIcon= match($type) {
 
 <div class="border-l-4 {{ $border }} {{ $bg }} p-4 {{ $class }}">
     <div class="flex">
-        <div class="flex-shrink-0">
+        <div class="shrink-0">
             <x-filament::icon :icon="$icon ?? $defaultIcon" class="h-5 w-5 {{ $iconColor }}" />
         </div>
         <div class="ml-3 flex-1">

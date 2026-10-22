@@ -19,7 +19,7 @@
     @if($event)
         <a href="{{ route('event', ['event' => $event->id]) }}"
            data-umami-event="home_event_banner_clicked"
-           class="group relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-gradient-to-r from-emerald-50 via-white to-emerald-50 p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-xl">
+           class="group relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-linear-to-r from-emerald-50 via-white to-emerald-50 p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-xl">
             <div class="absolute right-0 top-0 h-24 w-24 rounded-full bg-emerald-200/40 blur-2xl"></div>
             <span class="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-600">Anmeldung</span>
             <div class="mt-2 text-xl font-semibold text-emerald-900">{{ $event->title }}</div>

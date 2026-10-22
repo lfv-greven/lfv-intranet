@@ -30,7 +30,7 @@
             </p>
         </div>
 
-        <form class="grid gap-6" wire:submit.prevent="store" x-data x-on:focusin.once="window.trackUmamiEvent('expense_start')">
+        <form class="grid gap-6" wire:submit="store" x-data x-on:focusin.once="window.trackUmamiEvent('expense_start')">
             {{ $this->form }}
 
             <x-filament::button class="w-full" type="submit">

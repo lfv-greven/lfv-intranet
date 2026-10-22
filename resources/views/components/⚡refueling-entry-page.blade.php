@@ -10,18 +10,18 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
-use Filament\Forms\Concerns\InteractsWithForms;
-use Filament\Forms\Contracts\HasForms;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
-new class extends Component implements HasActions, HasForms
+new class extends Component implements HasActions, HasSchemas
 {
     use InteractsWithActions;
-    use InteractsWithForms;
+    use InteractsWithSchemas;
 
     public array $data = [];
 
@@ -196,7 +196,7 @@ new class extends Component implements HasActions, HasForms
 };
 ?>
 
-<form class="grid gap-6" wire:submit.prevent="save" x-data x-on:focusin.once="window.trackUmamiEvent('refueling_start')">
+<form class="grid gap-6" wire:submit="save" x-data x-on:focusin.once="window.trackUmamiEvent('refueling_start')">
     {{ $this->form }}
 
     <div class="pt-2">

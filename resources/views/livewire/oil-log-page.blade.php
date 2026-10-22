@@ -8,7 +8,7 @@
         </p>
     </div>
 
-    <form class="grid gap-6" wire:submit.prevent="save" x-data x-on:focusin.once="window.trackUmamiEvent('oil_log_start')">
+    <form class="grid gap-6" wire:submit="save" x-data x-on:focusin.once="window.trackUmamiEvent('oil_log_start')">
         {{ $this->form }}
 
         <div class="pt-2">

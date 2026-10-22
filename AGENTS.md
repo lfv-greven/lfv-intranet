@@ -11,10 +11,10 @@
 
 ## Build, Test, and Development Commands
 - `composer install`: Install PHP dependencies.
-- `pnpm install`: Install frontend dependencies (lockfile is `pnpm-lock.yaml`).
+- `npm ci`: Install frontend dependencies from `package-lock.json`.
 - `php artisan serve`: Run the local Laravel server.
-- `pnpm dev`: Start Vite in dev mode for frontend assets.
-- `pnpm build`: Build production assets via Vite.
+- `npm run dev`: Start Vite in dev mode for frontend assets.
+- `npm run build`: Build production assets via Vite.
 - `php artisan migrate`: Run database migrations.
 - `php artisan test`: Run the test suite.
 

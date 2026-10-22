@@ -22,7 +22,7 @@ class ManageTrainingFundReports extends ManageRecords
         return [
             Action::make('calculate')
                 ->label('Berechnung starten')
-                ->form([
+                ->schema([
                     Select::make('month')
                         ->label('Monat')
                         ->required()

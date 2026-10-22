@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG PHP_VERSION=8.4
+ARG PHP_VERSION=8.5
 
 FROM php:${PHP_VERSION}-fpm-bookworm AS php-base
 WORKDIR /app
@@ -29,7 +29,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gd \
         intl \
         mbstring \
-        opcache \
         pcntl \
         pdo_mysql \
         simplexml \
@@ -54,7 +53,7 @@ RUN --mount=type=cache,target=/tmp/composer-cache \
     --optimize-autoloader \
     --no-scripts
 
-FROM node:25-alpine AS assets
+FROM node:24-alpine AS assets
 WORKDIR /app
 
 COPY package.json package-lock.json ./

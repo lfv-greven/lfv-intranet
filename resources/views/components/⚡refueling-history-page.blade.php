@@ -2,11 +2,13 @@
 
 use App\Models\Refueling;
 use Illuminate\Database\Eloquent\Collection;
+use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 new class extends Component
 {
-    public function getMyRefuelingsProperty(): Collection
+    #[Computed]
+    public function myRefuelings(): Collection
     {
         return Refueling::query()
             ->with(['gasStation', 'aircraft'])

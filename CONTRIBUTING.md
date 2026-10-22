@@ -12,11 +12,11 @@ Thanks for contributing to the LfV Intranet.
 
 ```bash
 composer install
-pnpm install
+npm ci
 cp .env.example .env
 php artisan key:generate
 php artisan migrate
-pnpm dev
+npm run dev
 ```
 
 Useful commands:
@@ -24,7 +24,7 @@ Useful commands:
 ```bash
 php artisan test
 ./vendor/bin/pint
-pnpm build
+npm run build
 ```
 
 ## Coding guidelines

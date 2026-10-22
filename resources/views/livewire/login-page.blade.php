@@ -44,7 +44,7 @@
 
             <form
                 class="mt-6 grid gap-4"
-                wire:submit.prevent="login"
+                wire:submit="login"
                 x-data
                 x-on:focusin.once="window.trackUmamiEvent('login_start')"
             >
