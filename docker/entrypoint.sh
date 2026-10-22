@@ -3,30 +3,19 @@ set -eu
 
 cd /var/www/html
 
-ensure_runtime_permissions() {
-    mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
-    chown -R www-data:www-data storage bootstrap/cache
-    chmod -R ug+rwX storage bootstrap/cache
-}
-
-ensure_runtime_permissions
+mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache /run/nginx /run/supervisor
+chown -R www-data:www-data storage bootstrap/cache /run/nginx /run/supervisor /var/lib/nginx
+chmod -R u+rwX storage bootstrap/cache
+# Docker's log pipes must remain writable after dropping root privileges.
+chown www-data:www-data /proc/self/fd/1 /proc/self/fd/2
 
 envsubst '${PORT}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 
-if [ "${ENABLE_QUEUE_WORKER:-true}" != "true" ]; then
-    rm -f /etc/supervisor/conf.d/queue.conf
-fi
-
-# if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-#     php artisan migrate --force
-# fi
-
 if [ "${APP_ENV:-production}" = "production" ]; then
-    php artisan config:cache || true
-    php artisan route:cache || true
-    php artisan view:cache || true
+    # Individual commands propagate failures; optimize can report failed tasks with exit code 0.
+    for command in config:cache event:cache route:cache view:cache filament:cache-components icons:cache; do
+        gosu www-data php artisan "$command" --no-interaction
+    done
 fi
 
-ensure_runtime_permissions
-
-exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
+exec gosu www-data "$@"
