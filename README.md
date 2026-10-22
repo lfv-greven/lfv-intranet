@@ -1,178 +1,61 @@
 # LfV Intranet
 
-LfV Intranet is the internal platform of Luftfahrtvereinigung Greven e.V. for member-facing workflows and internal administration.
+Member services and administration for Luftfahrtvereinigung Greven e.V., built with Laravel, Livewire, and Filament. Member login uses Vereinsflieger.
 
-It covers recurring club processes such as refueling, oil logging, expense submissions, department coordination, chat onboarding, and administrative back-office tasks.
+## Local setup
 
-## Features
-
-- Member login via Vereinsflieger
-- Mobile-optimized forms for operational workflows
-- Filament admin panel for internal processes
-- Background jobs and queue-based integrations
-
-## Tech Stack
-
-- Laravel 13
-- Livewire 4
-- Filament 5
-- Tailwind CSS 4
-- MySQL
-
-## Local Setup
-
-Use PHP 8.4 or 8.5, Composer 2, and Node.js 24 LTS (`nvm use`). The Docker runtime uses PHP 8.5; OPcache is built into PHP 8.5 and must not be installed as a separate extension.
+Requires PHP 8.4 or 8.5, Composer 2, and Node.js 24 (`nvm use`).
 
 ```bash
+cp .env.example .env
 composer install
 npm ci
-cp .env.example .env
 php artisan key:generate
-php artisan migrate
-npm run dev
 ```
 
-## Important Environment Variables
+Configure the database and `VF_USERNAME`, `VF_PASSWORD`, `VF_APPKEY`, and `VF_CID` in `.env`, then run:
 
-- `VF_USERNAME`, `VF_PASSWORD`, `VF_APPKEY`, `VF_CID`: Vereinsflieger credentials
-- `VF_CACHE_STORE`, `VF_RATE_LIMIT_NAMESPACE`: shared cache store and namespace for the Vereinsflieger request gate
-- `VF_TOKEN_TTL_SECONDS`, `VF_CONNECT_TIMEOUT_SECONDS`, `VF_TIMEOUT_SECONDS`, `VF_LOCK_SECONDS`: cached service-token lifetime, HTTP timeouts, and shared-lock lifetime
-- `FI_WORKHOURS_CATEGORY_ID`: workhours category id used for FI workflows (default: `8471`)
+```bash
+php artisan migrate
+php artisan serve
+```
 
-## Vereinsflieger Integration
+In separate terminals:
 
-All Vereinsflieger access goes through `App\Services\VereinsfliegerClient`. The client uses a shared cache lock to pace requests below the upstream limits, caches the service token, and stops login attempts before the upstream failed-login lock can be reached.
-
-For installations served from multiple domains or application instances, every instance must use the same `VF_CACHE_STORE`, cache prefix, `VF_RATE_LIMIT_NAMESPACE`, and `APP_KEY`. The cache store must support atomic locks; Laravel's database cache store is sufficient when all instances use the same database. The low-priority queue worker in `docker/supervisor/queue.conf` must be deployed alongside the default queue worker.
+```bash
+npm run dev
+php artisan queue:work --queue=default,vereinsflieger-low
+```
 
 ## Development
 
-- Start the backend: `php artisan serve`
-- Start the frontend: `npm run dev`
-- Run tests: `php artisan test`
-- Run code style fixes: `./vendor/bin/pint`
-- Build production assets: `npm run build`
+```bash
+php artisan test       # Isolated in-memory SQLite database
+./vendor/bin/pint      # Format PHP
+npm run build         # Production assets
+```
 
-Tests always use an isolated SQLite database in memory, including when `.env` points to MySQL. PHPUnit treats PHP and PHPUnit deprecations and warnings as failures.
+## Deployment and operation
 
-## Dependency Upgrade (2026-10-22)
+Install Composer dependencies with `--no-dev --optimize-autoloader`, build assets with `npm ci && npm run build`, then run:
 
-Composer and npm manifests and lockfiles use the latest stable releases compatible with the application:
+```bash
+php artisan migrate --force
+php artisan optimize
+php artisan queue:restart
+```
 
-| Package | Version |
-| --- | --- |
-| Laravel | 13.38.0 |
-| Filament | 5.10.3 |
-| Livewire | 4.4.8 |
-| PHPUnit | 13.4.3 |
-| php-iban | 5.0.0 |
-| Tailwind CSS | 4.3.3 |
-| Vite | 8.3.5 |
-| Laravel Vite plugin | 3.2.0 |
-| Axios | 1.20.0 |
-
-Completed migrations:
-
-- Laravel's [request forgery protection](https://laravel.com/docs/13.x/upgrade#request-forgery-protection) replaces the deprecated CSRF configuration API, preserving the `/vf/iframe` exception. MySQL SSL options use `Pdo\Mysql` constants on both supported PHP versions.
-- Sessions use the recommended [JSON serialization](https://laravel.com/docs/13.x/upgrade#session-serialization-configuration). Deployment invalidates existing PHP-serialized sessions; members must sign in again. Cache and Redis prefixes remain explicit and unchanged so the shared Vereinsflieger request gate keeps its state.
-- [Livewire 4 routing](https://livewire.laravel.com/docs/4.x/upgrading#routing-changes), layout namespaces, computed attributes, and submit directives replace compatibility syntax. Filament forms use [schemas](https://filamentphp.com/docs/5.x/components/form), action schemas, and panel navigation configuration.
-- Debugbar uses the official `fruitcake/laravel-debugbar` package. LaraBug uses stable `3.8.2` instead of `dev-master`; Composer no longer admits beta packages by default.
-- The unused Laravel welcome template and obsolete published Filament assets are removed. Current Filament assets are regenerated by the Composer `filament:upgrade` script.
-- The unused `laravel-lang/lang` publishing tool is removed because its latest stable release still depends on abandoned `dragon-code` packages. Application translations remain in `lang/`; edit those files directly. No runtime translation provider was removed.
-
-Some indirect dependencies have newer major versions that the latest upstream packages do not support yet: LaraBug requires Guzzle 7, Filament requires QR Code 5 and OpenSpout 4, and Ignition requires Flare Client 1 and Error Solutions 1. These resolve to their newest compatible stable releases; there are no version aliases, vendor patches, or ignored platform requirements.
-
-No new database schema migrations or environment variables are required for this dependency upgrade. For deployment, install from the lockfiles, build assets, run any existing pending migrations as usual, rebuild configuration/routes/views, and restart queue workers. All instances sharing a session store should switch to JSON sessions together.
-
-Upgrade references: [Laravel 13](https://laravel.com/docs/13.x/upgrade), [Filament 5](https://filamentphp.com/docs/5.x/upgrade-guide), [Livewire 4](https://livewire.laravel.com/docs/4.x/upgrading), [PHP 8.5](https://www.php.net/manual/en/migration85.incompatible.php), [PHPUnit 13](https://phpunit.de/announcements/phpunit-13.html), and [Vite 8](https://vite.dev/guide/migration).
+- Use an asynchronous queue (`QUEUE_CONNECTION=database`). Workers must process both `default` and `vereinsflieger-low`; Docker config: [queue.conf](docker/supervisor/queue.conf).
+- Run `php artisan schedule:run` every minute via cron or the hosting platform. The Docker container starts workers; the scheduler must be configured separately.
+- Instances sharing Vereinsflieger access must use the same shared `VF_CACHE_STORE`, cache prefix, `VF_RATE_LIMIT_NAMESPACE`, and `APP_KEY`. The cache must support atomic locks; a shared database cache works.
+- Fuel price refreshes are scheduled every six hours. Page requests can queue a refresh for missing or stale prices; successful retrievals are at least six hours apart. During API failures, last known prices remain available for up to 24 hours.
 
 ## Umami Event Tracking
 
-- The Umami script is only loaded in `production` from [app.blade.php](/Users/oliver/Entwicklung/lfv-intranet/resources/views/components/layouts/app.blade.php).
-- Static click tracking uses `data-umami-event` directly in Blade templates.
-- Dynamic tracking uses `window.trackUmamiEvent(name, data)` from [app.js](/Users/oliver/Entwicklung/lfv-intranet/resources/js/app.js).
-- Livewire dispatches browser events through `$this->dispatch('umami-track', ...)`.
+Tracking runs only in production. Reuse existing event names from [views](resources/views) and [Livewire components](app/Livewire).
 
-### Event Names In Use
+- Static clicks: `data-umami-event`.
+- Dynamic interactions: `window.trackUmamiEvent(name, data)`; Livewire: `$this->dispatch('umami-track', name: 'event_name', data: [...])`.
+- Use `snake_case` names and property keys, categorical values, and no personal data or free text. The shared handler is in [app.js](resources/js/app.js).
 
-- `header_logo_clicked`
-- `admin_link_clicked`
-- `home_event_banner_clicked`
-- `home_menu_clicked` (`target`: `refueling`, `oil_log`, `expenses`, `chat`)
-- `sign_out_clicked`
-- `home_login_link_clicked`
-- `password_reset_link_clicked`
-- `login_start`
-- `login_attempt`
-- `login_success`
-- `login_error` (`error_type`: `validation`, `credentials`, `rate_limited`, `service_unavailable`)
-- `refueling_start`
-- `refueling_gas_station_selected`
-- `refueling_aircraft_selected`
-- `refueling_submit_attempt`
-- `refueling_submit_success`
-- `refueling_submit_error` (`error_type`: `validation`, `save_failure`)
-- `refueling_back_clicked`
-- `refueling_success_home_clicked`
-- `oil_log_start`
-- `oil_log_aircraft_selected`
-- `oil_log_submit_attempt`
-- `oil_log_submit_success`
-- `oil_log_submit_error` (`error_type`: `validation`, `save_failure`)
-- `oil_log_success_home_clicked`
-- `oil_log_back_clicked`
-- `expense_start`
-- `expense_submit_attempt`
-- `expense_submit_success`
-- `expense_submit_error` (`error_type`: `validation`, `save_failure`)
-- `expense_success_back_clicked`
-- `department_start`
-- `department_selected`
-- `department_submit_attempt`
-- `department_submit_success`
-- `department_submit_error` (`error_type`: `validation`, `save_failure`)
-- `department_descriptions_clicked`
-- `event_page_viewed`
-- `event_slot_selected`
-- `event_enrollment_attempt`
-- `event_enrollment_success`
-- `event_enrollment_delete_clicked`
-- `event_enrollment_delete_attempt`
-- `event_enrollment_delete_success`
-- `chat_app_store_clicked`
-- `chat_google_play_clicked`
-- `chat_password_reset_requested`
-- `chat_back_clicked`
-
-## Project Structure
-
-- `app/`: Laravel application code such as models, jobs, and services
-- `resources/`: Blade views, CSS, JavaScript, and static assets
-- `routes/`: HTTP route definitions
-- `database/`: migrations, factories, and seeders
-- `tests/`: automated tests
-
-## Notes
-
-- Do not commit secrets.
-- Use `VereinsfliegerPriority::HIGH` for interactive, real-time calls such as login and fuel prices. Use `VereinsfliegerPriority::LOW` for exports, FI settlement, and scheduled synchronization.
-
-## Contributing
-
-Contributions are welcome.
-
-Please read [CONTRIBUTING.md](/Users/oliver/Entwicklung/lfv-intranet/CONTRIBUTING.md) before opening your first pull request.
-
-By submitting a contribution, you confirm that you have the necessary rights to your changes and that you provide them under `AGPL-3.0-or-later`.
-
-## Security
-
-Please do not report vulnerabilities in public issues.
-
-See [SECURITY.md](/Users/oliver/Entwicklung/lfv-intranet/SECURITY.md) for the reporting process.
-
-## License
-
-This project is licensed under the `GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)`.
-
-See [LICENSE](/Users/oliver/Entwicklung/lfv-intranet/LICENSE) for the full license text.
+[Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md) · [License: AGPL-3.0-or-later](LICENSE)
