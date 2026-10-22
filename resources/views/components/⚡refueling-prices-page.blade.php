@@ -39,7 +39,7 @@ new class extends Component
 };
 ?>
 
-<div class="space-y-3" @if ($this->priceBoard['entries'] === []) wire:poll.10s.visible @endif>
+<div class="space-y-3" @if ($this->priceBoard['entries'] === []) wire:poll.1s.visible @endif>
     <x-ui.card title="Aktuelle Preise">
         <div class="bg-[#fffaf4] px-5 py-5 sm:px-6 sm:py-6">
             @forelse ($this->priceBoard['entries'] as $entry)

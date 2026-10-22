@@ -114,7 +114,7 @@ class VereinsfliegerFuelPricesTest extends TestCase
         $component = Livewire::test('refueling-prices-page')
             ->assertSee('Preise werden geladen')
             ->assertDontSee('Stand ')
-            ->assertSee('wire:poll.10s.visible', escape: false);
+            ->assertSee('wire:poll.1s.visible', escape: false);
 
         $component->call('$refresh')->assertSee('Preise werden geladen');
         Queue::assertPushed(RefreshFuelPrices::class, 1);
