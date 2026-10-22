@@ -6,6 +6,7 @@ use App\Auth\VereinsfliegerUserProvider;
 use App\External\Gotenberg;
 use App\Models\User;
 use App\Services\VereinsfliegerClient;
+use App\Services\VereinsfliegerFuelPrices;
 use App\Services\VereinsfliegerRequestGate;
 use Carbon\Carbon;
 use Filament\Support\Facades\FilamentColor;
@@ -39,6 +40,13 @@ class AppServiceProvider extends ServiceProvider
             return new VereinsfliegerClient(
                 $app->make(VereinsfliegerRequestGate::class),
                 Cache::store(config('services.vereinsflieger.rate_limit.cache_store')),
+            );
+        });
+
+        $this->app->singleton(VereinsfliegerFuelPrices::class, function ($app) {
+            return new VereinsfliegerFuelPrices(
+                Cache::store(config('services.vereinsflieger.rate_limit.cache_store')),
+                $app->make(VereinsfliegerRequestGate::class),
             );
         });
     }

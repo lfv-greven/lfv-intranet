@@ -63,19 +63,13 @@ new class extends Component
             <livewire:refueling-entry-page />
         </div>
 
-        <template x-if="$wire.tab === 'prices'">
-            <div x-cloak>
-                <livewire:refueling-prices-page />
-            </div>
-        </template>
+        @if ($tab === 'prices')
+            <livewire:refueling-prices-page :key="'refueling-prices'" />
+        @endif
 
-        @auth
-            <template x-if="$wire.tab === 'history'">
-                <div x-cloak>
-                    <livewire:refueling-history-page />
-                </div>
-            </template>
-        @endauth
+        @if (auth()->check() && $tab === 'history')
+            <livewire:refueling-history-page :key="'refueling-history'" />
+        @endif
     </div>
 
     @auth

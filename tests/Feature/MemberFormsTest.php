@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\VereinsfliegerFuelPrices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -28,9 +29,7 @@ class MemberFormsTest extends TestCase
         parent::setUp();
 
         Http::preventStrayRequests();
-        $this->mock(VereinsfliegerFuelPrices::class)
-            ->shouldReceive('getCurrentPriceBoardEntries')
-            ->andReturn([]);
+        Queue::fake();
     }
 
     public function test_guest_can_open_login_and_cannot_open_member_pages(): void
@@ -87,9 +86,14 @@ class MemberFormsTest extends TestCase
     public function test_price_board_computes_prices_and_tax_markers_once_per_render(): void
     {
         $this->mock(VereinsfliegerFuelPrices::class)
-            ->shouldReceive('getCurrentPriceBoardEntries')
+            ->shouldReceive('getPriceBoard')
             ->once()
-            ->andReturn([['fuel' => 'Avgas', 'amount' => '2,50', 'vat_rate' => '19']]);
+            ->andReturn([
+                'entries' => [['fuel' => 'Avgas', 'amount' => '2,50', 'vat_rate' => '19']],
+                'fetched_at' => now()->timestamp,
+                'stale' => false,
+                'failed' => false,
+            ]);
 
         Livewire::test('refueling-prices-page')
             ->assertSee('AVGAS')

@@ -7,6 +7,7 @@ use App\Jobs\Fi\FetchFlights;
 use App\Jobs\Fi\SendWorkHourForFlight;
 use App\Jobs\Middleware\ReleaseVereinsfliegerDeferred;
 use App\Jobs\TrainingFund\CalculateTrainingFundReport;
+use App\Jobs\Vf\RefreshFuelPrices;
 use App\Jobs\Vf\SendRefueling;
 use App\Models\Expense;
 use App\Models\Refueling;
@@ -17,6 +18,7 @@ class VereinsfliegerLowPriorityQueueTest extends TestCase
     public function test_all_vereinsflieger_jobs_use_the_shared_low_priority_policy(): void
     {
         $jobs = [
+            new RefreshFuelPrices,
             new SendRefueling(new Refueling),
             new FetchFlights('settlement-id'),
             new SendWorkHourForFlight('settlement-id', 'flight-id'),

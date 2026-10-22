@@ -3,25 +3,78 @@
 namespace App\Services;
 
 use App\Enums\VereinsfliegerPriority;
-use App\Exceptions\VereinsfliegerDeferred;
-use App\Exceptions\VereinsfliegerTransportException;
+use App\Jobs\Vf\RefreshFuelPrices;
 use App\Models\GasStation;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Contracts\Cache\Repository;
+use RuntimeException;
 
 class VereinsfliegerFuelPrices
 {
-    private const CURRENT_CACHE_KEY = 'vf:articles:current';
+    public function __construct(
+        private readonly Repository $cache,
+        private readonly VereinsfliegerRequestGate $requestGate,
+    ) {}
 
-    private const LAST_GOOD_CACHE_KEY = 'vf:articles:last-good';
+    /** @return array{entries: array, fetched_at: int|null, stale: bool, failed: bool} */
+    public function getPriceBoard(): array
+    {
+        $snapshot = $this->snapshot();
+        $stale = $snapshot === null || $snapshot['fetched_at'] <= now()->subHours(6)->timestamp;
+        $failed = $this->cache->has($this->requestGate->key('fuel-prices:failed'));
+
+        if ($stale && ! $failed) {
+            RefreshFuelPrices::dispatch();
+        }
+
+        return [
+            'entries' => $this->priceBoardEntries($snapshot['articles'] ?? []),
+            'fetched_at' => $snapshot['fetched_at'] ?? null,
+            'stale' => $stale,
+            'failed' => $failed,
+        ];
+    }
+
+    public function refresh(): void
+    {
+        $snapshot = $this->snapshot();
+
+        if ($snapshot !== null && $snapshot['fetched_at'] > now()->subHours(6)->timestamp) {
+            return;
+        }
+
+        $articles = $this->fetchArticlesById();
+
+        $this->cache->put($this->requestGate->key('fuel-prices'), [
+            'articles' => $articles,
+            'fetched_at' => now()->timestamp,
+        ], now()->addDay());
+        $this->cache->forget($this->requestGate->key('fuel-prices:failed'));
+    }
+
+    public function markRefreshFailed(): void
+    {
+        $this->cache->put($this->requestGate->key('fuel-prices:failed'), true, now()->addHours(6));
+    }
+
+    private function snapshot(): ?array
+    {
+        $snapshot = $this->cache->get($this->requestGate->key('fuel-prices'));
+
+        if (! is_array($snapshot)
+            || ! is_int($snapshot['fetched_at'] ?? null)
+            || ! $this->isValidCachedArticleMap($snapshot['articles'] ?? null)) {
+            return null;
+        }
+
+        return $snapshot;
+    }
 
     /**
      * @return array<int, array{fuel: string, amount: string, vat_rate: string|null}>
      */
-    public function getCurrentPriceBoardEntries(): array
+    private function priceBoardEntries(array $articles): array
     {
-        $articles = $this->getArticlesById();
-
         return GasStation::query()
             ->whereNotNull('vf_articleid')
             ->where('vf_articleid', '!=', '')
@@ -50,50 +103,15 @@ class VereinsfliegerFuelPrices
     }
 
     /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function getArticlesById(): array
-    {
-        $cached = cache()->get(self::CURRENT_CACHE_KEY);
-
-        if ($this->isValidCachedArticleMap($cached)) {
-            return $cached;
-        }
-
-        if ($cached !== null) {
-            cache()->forget(self::CURRENT_CACHE_KEY);
-        }
-
-        try {
-            $articlesById = $this->fetchArticlesById();
-        } catch (VereinsfliegerDeferred|VereinsfliegerTransportException $exception) {
-            Log::warning('Vereinsflieger fuel price refresh deferred.', [
-                'message' => $exception->getMessage(),
-            ]);
-
-            return $this->lastGoodArticleMap();
-        }
-
-        if ($articlesById === []) {
-            return $this->lastGoodArticleMap();
-        }
-
-        cache()->put(self::CURRENT_CACHE_KEY, $articlesById, now()->addMinutes(5));
-        cache()->put(self::LAST_GOOD_CACHE_KEY, $articlesById, now()->addDay());
-
-        return $articlesById;
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
+     * @return array<array-key, array<string, mixed>>
      */
     private function fetchArticlesById(): array
     {
         $client = app(VereinsfliegerClient::class);
-        [$success, $status, $response] = $client->callWithRetry(VereinsfliegerPriority::HIGH, fn ($vf) => $vf->GetArticles());
+        [$success, $status, $response] = $client->callWithRetry(VereinsfliegerPriority::LOW, fn ($vf) => $vf->GetArticles());
 
         if (! $success || $status !== 200 || ! is_array($response)) {
-            return [];
+            throw new RuntimeException('Vereinsflieger article refresh failed (HTTP '.$status.').');
         }
 
         $articlesById = [];
@@ -103,25 +121,19 @@ class VereinsfliegerFuelPrices
                 continue;
             }
 
-            $articleId = (string) data_get($article, 'articleid');
-            if (blank($articleId)) {
+            $articleId = data_get($article, 'articleid');
+            if ((! is_int($articleId) && ! is_string($articleId)) || blank($articleId)) {
                 continue;
             }
 
             $articlesById[$articleId] = $article;
         }
 
+        if ($articlesById === []) {
+            throw new RuntimeException('Vereinsflieger article refresh returned no usable articles.');
+        }
+
         return $articlesById;
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function lastGoodArticleMap(): array
-    {
-        $cached = cache()->get(self::LAST_GOOD_CACHE_KEY);
-
-        return $this->isValidCachedArticleMap($cached) ? $cached : [];
     }
 
     /**
@@ -212,8 +224,8 @@ class VereinsfliegerFuelPrices
             return false;
         }
 
-        foreach ($cached as $articleId => $article) {
-            if (! is_string($articleId) || ! is_array($article)) {
+        foreach ($cached as $article) {
+            if (! is_array($article)) {
                 return false;
             }
         }
