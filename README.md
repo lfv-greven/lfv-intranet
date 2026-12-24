@@ -57,7 +57,7 @@ docker build --pull -t lfv-intranet:production .
 sh tests/docker-smoke.sh lfv-intranet:production
 ```
 
-The multi-stage [Dockerfile](Dockerfile) uses PHP 8.5 FPM on Debian Bookworm and Node.js 24 for asset compilation. Only missing PHP extensions are compiled: BCMath, EXIF, GD (JPEG/PNG/FreeType), Intl, PCNTL, PDO MySQL, and ZIP. Composer installs the lockfile without development dependencies; the application autoloader and Filament assets are generated after copying the source. Tailwind scans both application classes and views. The final image contains no Composer, Node.js, compiler, local database, development server marker, or host storage files. Composer checks the actual runtime's platform requirements during the build.
+The multi-stage [Dockerfile](Dockerfile) uses PHP 8.5 FPM on Debian Bookworm and Node.js 24 for asset compilation. Only missing PHP extensions are compiled: BCMath, EXIF, GD (JPEG/PNG/WebP/FreeType), Intl, PCNTL, PDO MySQL, and ZIP. Composer installs the lockfile without development dependencies; the application autoloader and Filament assets are generated after copying the source. Tailwind scans both application classes and views. The final image contains no Composer, Node.js, compiler, local database, development server marker, or host storage files. Composer checks the actual runtime's platform requirements during the build.
 
 Nginx, PHP-FPM, and two `default` workers plus one `vereinsflieger-low` worker run under Supervisor. Root is used only by the entrypoint to prepare mounted storage permissions and render the Nginx configuration; caches and all long-running processes run as `www-data` (UID/GID 33). This preserves compatibility with existing root-owned Docker volumes. Start the container with its default user; application commands should use `docker exec --user www-data <container> php artisan ...`.
 
@@ -81,6 +81,12 @@ At every production start, the entrypoint caches configuration, events, routes, 
 The smoke test uses disposable containers and a separate SQLite volume. It verifies production extensions and caches, HTTP and static assets, file protection, GD image processing, non-root processes, persistent storage, worker restart behavior, both queues, clean shutdown, and failure on an unwritable configuration cache. It does not connect to production services.
 
 The design follows [Laravel deployment recommendations](https://laravel.com/docs/13.x/deployment), [Laravel queue shutdown requirements](https://laravel.com/docs/13.x/queues#supervisor-configuration), [Docker build best practices](https://docs.docker.com/build/building/best-practices/), and the [official PHP image extension guidance](https://github.com/docker-library/docs/tree/master/php#how-to-install-more-php-extensions). Nginx, FPM, and workers remain together to preserve the existing Coolify deployment; the scheduler stays with the hosting platform. PHP/Node minor-version tags receive patch updates on a fresh build; lockfiles pin application dependencies.
+
+## PDF generation (Gotenberg 9)
+
+Team descriptions and expense reports require Gotenberg **9.x**. Set `GOTENBERG_URL` and, when enabled, both `GOTENBERG_USERNAME` and `GOTENBERG_PASSWORD`. PDF assets require `npm run build` even when using the Vite dev server. Pause expense approvals, reconcile pending accounting jobs and replace the web and worker containers together. Keep the database queue on the same database connection as expenses.
+
+See [Gotenberg integration](docs/gotenberg.md) for supported receipts, failed approvals, service configuration and integration tests. No database migration is required.
 
 ## Umami Event Tracking
 

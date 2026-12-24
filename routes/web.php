@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\ExpenseReceiptController;
 use App\Livewire\ChatSettingsPage;
 use App\Livewire\DepartmentPage;
 use App\Livewire\EventPage;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
     Route::livewire('/auslagen', ExpensesPage::class)->name('expenses');
+    Route::get('/auslagen/{expense}/beleg', ExpenseReceiptController::class)->name('expenses.receipt');
     Route::livewire('/chat', ChatSettingsPage::class)->name('chat');
     Route::livewire('/department', DepartmentPage::class)->name('department');
     Route::livewire('/event/{event}', EventPage::class)->name('event');

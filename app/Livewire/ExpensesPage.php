@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Expense;
+use App\Rules\ReadableReceipt;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\FileUpload;
@@ -85,12 +86,14 @@ class ExpensesPage extends Component implements HasActions, HasSchemas
                             ->required()
                             ->label('Wofür war der Einkauf?'),
                         FileUpload::make('files')
+                            ->acceptedFileTypes(Expense::RECEIPT_MIME_TYPES)
+                            ->rule(new ReadableReceipt)
                             ->multiple()
                             ->required()
                             ->name('file')
                             ->label('Belege')
                             ->previewable(false)
-                            ->hint('Du kannst mehrere Belege gleichzeitig hochladen.'),
+                            ->hint('PDF ohne Signatur oder Passwort, JPEG, PNG, GIF oder WebP. Mehrere Belege sind möglich.'),
                         Toggle::make('is_paid')
                             ->accepted()
                             ->label('Der Betrag ist bereits vollständig bezahlt und ich bitte um Erstattung auf mein Konto.'),

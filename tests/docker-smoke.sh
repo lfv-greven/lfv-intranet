@@ -85,6 +85,8 @@ check(str_contains($http_response_header[0], '403'), 'Hidden file protection');
 imagepng(imagecreatetruecolor(8, 8), '/tmp/docker-smoke.png');
 Spatie\Image\Image::load('/tmp/docker-smoke.png')->width(4)->quality(90)->save('/tmp/docker-smoke.jpg');
 check(getimagesize('/tmp/docker-smoke.jpg')[0] === 4, 'GD image processing');
+imagewebp(imagecreatetruecolor(8, 8), '/tmp/receipt.webp');
+check(App\Rules\ReadableReceipt::mimeType(file_get_contents('/tmp/receipt.webp')) === 'image/webp', 'WebP receipt decoding');
 file_put_contents(storage_path('app/persistent-smoke'), 'preserved');
 touch(config('database.connections.sqlite.database'));
 (new PDO('sqlite:'.config('database.connections.sqlite.database')))->exec('PRAGMA journal_mode=WAL');

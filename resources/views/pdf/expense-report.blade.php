@@ -52,13 +52,9 @@
         </div>
     </div>
 
-    @if(Str::contains($mime = Storage::mimeType($expense->receipt_filename), 'image'))
-        @php
-            $base64Image = base64_encode(Storage::read($expense->receipt_filename));
-        @endphp
-
+    @if($receiptImage)
         <div class="break-before-page flex justify-center items-center">
-            <img src="data:{{ $mime }};base64,{{ $base64Image }}" class="receipt-image">
+            <img src="{{ $receiptImage }}" class="receipt-image" alt="Beleg der Auslagenerstattung">
         </div>
     @endif
 </div>

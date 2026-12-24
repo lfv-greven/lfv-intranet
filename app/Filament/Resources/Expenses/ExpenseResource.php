@@ -6,6 +6,7 @@ use App\Enums\ExpenseStatus;
 use App\Filament\Resources\Expenses\Pages\ManageExpenses;
 use App\Jobs\EnrichExpenseWithIban;
 use App\Models\Expense;
+use App\Rules\ReadableReceipt;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -13,10 +14,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Storage;
 
 class ExpenseResource extends Resource
 {
@@ -52,11 +51,14 @@ class ExpenseResource extends Resource
                     ->label('Wofür war der Einkauf?'),
                 Select::make('user_id')
                     ->label('Mitglied')
+                    ->required()
                     ->searchable()
                     ->preload()
                     ->relationship('user', modifyQueryUsing: fn ($query) => $query->orderBy('lastname')->orderBy('firstname'))
                     ->getOptionLabelFromRecordUsing(fn ($record) => sprintf('%s %s', $record->firstname, $record->lastname)),
                 FileUpload::make('receipt_filename')
+                    ->acceptedFileTypes(Expense::RECEIPT_MIME_TYPES)
+                    ->rule(new ReadableReceipt)
                     ->required()
                     ->directory('expenses')
                     ->label('Belege')
@@ -71,6 +73,8 @@ class ExpenseResource extends Resource
         return $table
             ->defaultSort('created_at', 'desc')
             ->poll('5s')
+            ->stackedOnMobile()
+            ->extraAttributes(['class' => '@container/expenses'])
             ->columns([
                 TextColumn::make('id')
                     ->copyable()
@@ -80,24 +84,73 @@ class ExpenseResource extends Resource
                     ->label('Erstellt')
                     ->date('d.m.Y'),
                 TextColumn::make('user.name')
+                    ->wrap()
+                    ->extraAttributes(['class' => 'wrap-anywhere'])
                     ->label('Von'),
                 TextColumn::make('reason')
+                    ->wrap()
+                    ->extraAttributes(['class' => 'wrap-anywhere'])
                     ->label('Für'),
                 TextColumn::make('iban')
                     ->label('IBAN')
                     ->copyable()
                     ->copyMessage('Kopiert')
                     ->formatStateUsing(fn ($state) => iban_to_obfuscated_format($state)),
-                SelectColumn::make('status')
-                    ->selectablePlaceholder(false)
-                    ->alignRight()
-                    ->disabled(fn (Expense $record) => empty($record->iban) || $record->status == ExpenseStatus::APPROVED)
-                    ->options(ExpenseStatus::class),
-            ])
-            ->filters([
-                //
+                TextColumn::make('status')
+                    ->badge()
+                    ->color(fn (Expense $record) => match ($record->status) {
+                        ExpenseStatus::OPEN => 'warning',
+                        ExpenseStatus::PROCESSING => 'info',
+                        ExpenseStatus::VERIFY_DELIVERY => $record->canReviewDelivery() ? 'warning' : 'info',
+                        ExpenseStatus::FAILED => 'danger',
+                        ExpenseStatus::APPROVED => 'success',
+                        ExpenseStatus::REJECTED => 'gray',
+                    })
+                    ->formatStateUsing(fn (Expense $record) => $record->status === ExpenseStatus::VERIFY_DELIVERY && ! $record->canReviewDelivery()
+                        ? 'Im Versand' : $record->status->getLabel())
+                    ->tooltip(fn (Expense $record) => $record->status === ExpenseStatus::FAILED
+                        ? 'Kein Versand. Beleg prüfen und ggf. erneut freigeben. Signierte oder geschützte PDFs separat bearbeiten.'
+                        : null),
             ])
             ->recordActions([
+                Action::make('approve')
+                    ->label('Freigeben')
+                    ->requiresConfirmation()
+                    ->modalDescription('Den Beleg an die Buchhaltung senden und anschließend das Mitglied benachrichtigen?')
+                    ->visible(fn (Expense $record) => $record->canApprove())
+                    ->action(fn (Expense $record) => rescue(
+                        fn () => $record->queueApproval(),
+                        fn () => Notification::make()->danger()->title('Freigabe konnte nicht gestartet werden. Bitte erneut versuchen.')->send(),
+                    )),
+                Action::make('confirm_delivery')
+                    ->label('Eingang bestätigt')
+                    ->visible(fn (Expense $record) => $record->canReviewDelivery())
+                    ->requiresConfirmation()
+                    ->modalDescription('Die Buchhaltung hat den Eingang bestätigt. Nur das Mitglied wird benachrichtigt.')
+                    ->action(fn (Expense $record) => rescue(
+                        fn () => $record->confirmDelivery(),
+                        fn () => Notification::make()->danger()->title('Eingang konnte nicht gespeichert werden. Bitte erneut bestätigen.')->send(),
+                    )),
+                Action::make('reopen')
+                    ->label('Wieder öffnen')
+                    ->visible(fn (Expense $record) => $record->status === ExpenseStatus::REJECTED || $record->canReviewDelivery())
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (Expense $record) => $record->canReviewDelivery()
+                        ? 'Nur wieder öffnen, wenn die Buchhaltung bestätigt hat, dass der Beleg fehlt. Danach ist eine neue Freigabe möglich.'
+                        : 'Die Auslage wieder auf „Offen“ setzen?')
+                    ->action(fn (Expense $record) => Expense::whereKey($record->id)
+                        ->where('status', $record->status)->where('updated_at', $record->updated_at)
+                        ->update(['status' => ExpenseStatus::OPEN])),
+                Action::make('reject')
+                    ->label('Verwerfen')
+                    ->color('danger')
+                    ->iconButton()
+                    ->icon('heroicon-o-trash')
+                    ->visible(fn (Expense $record) => in_array($record->status, [ExpenseStatus::OPEN, ExpenseStatus::FAILED], true))
+                    ->requiresConfirmation()
+                    ->modalDescription('Die tägliche Bereinigung löscht verworfene Auslagen einschließlich des Belegs.')
+                    ->action(fn (Expense $record) => Expense::whereKey($record->id)
+                        ->where('status', $record->status)->update(['status' => ExpenseStatus::REJECTED])),
                 Action::make('reload_iban')
                     ->tooltip('IBAN neu aus dem Vereinsflieger auslesen')
                     ->color('gray')
@@ -114,15 +167,11 @@ class ExpenseResource extends Resource
                             ->send();
                     }),
                 Action::make('show_receipt')
+                    ->label('Beleg ansehen')
                     ->color('gray')
                     ->iconButton()
                     ->icon('heroicon-s-eye')
-                    ->url(function ($record) {
-                        return Storage::temporaryUrl(
-                            $record->receipt_filename,
-                            now()->addMinute(),
-                        );
-                    }, shouldOpenInNewTab: true),
+                    ->url(fn (Expense $record) => route('expenses.receipt', $record), shouldOpenInNewTab: true),
             ]);
     }
 

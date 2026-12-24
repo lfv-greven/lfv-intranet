@@ -2,21 +2,28 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ExpenseStatus;
 use App\Enums\FuelType;
 use App\Enums\OilLevelType;
 use App\Filament\Pages\Tools;
+use App\Filament\Resources\Expenses\Pages\ManageExpenses;
 use App\Filament\Resources\TrainingFundReports\Pages\ManageTrainingFundReports;
+use App\Jobs\SendExpenseToAccounting;
 use App\Livewire\ExpensesPage;
 use App\Livewire\LoginPage;
 use App\Livewire\OilLogPage;
 use App\Models\Aircraft;
 use App\Models\Event;
+use App\Models\Expense;
 use App\Models\GasStation;
 use App\Models\User;
 use App\Services\VereinsfliegerFuelPrices;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -109,6 +116,64 @@ class MemberFormsTest extends TestCase
             ->assertHasErrors(['data.reason', 'data.files', 'data.is_paid', 'data.is_correct_address']);
 
         $this->assertDatabaseCount('expenses', 0);
+    }
+
+    public function test_expense_schema_rejects_unsupported_or_corrupt_receipts_and_accepts_webp(): void
+    {
+        config(['filesystems.default' => 'local', 'livewire.temporary_file_upload.disk' => 'local']);
+        Storage::fake('local');
+
+        $broken = substr(UploadedFile::fake()->image('receipt.png')->get(), 0, 32);
+        Livewire::actingAs(User::factory()->create())
+            ->test(ExpensesPage::class)
+            ->set('data.reason', 'Test')
+            ->set('data.is_paid', true)
+            ->set('data.is_correct_address', true)
+            ->set('data.files', [UploadedFile::fake()->create('receipt.txt', 1, 'text/plain')])
+            ->call('store')
+            ->assertHasErrors(['data.files'])
+            ->set('data.files', [UploadedFile::fake()->createWithContent('broken.png', $broken)])
+            ->call('store')
+            ->assertHasErrors(['data.files']);
+
+        $this->assertDatabaseCount('expenses', 0);
+
+        $webp = UploadedFile::fake()->image('receipt.webp', 300, 400);
+        Livewire::test(ExpensesPage::class)
+            ->set('data.reason', 'Material')
+            ->set('data.is_paid', true)
+            ->set('data.is_correct_address', true)
+            ->set('data.files', [$webp])
+            ->call('store')
+            ->assertHasNoErrors();
+
+        $expense = Expense::sole();
+        $this->assertSame($webp->get(), Storage::get($expense->receipt_filename));
+    }
+
+    public function test_expense_release_cannot_bypass_the_accounting_job(): void
+    {
+        Storage::fake();
+        $admin = User::factory()->create(['roles' => ['Intranet Admin']]);
+        $expense = Expense::forceCreate([
+            'user_id' => $admin->id,
+            'iban' => 'DE89370400440532013000',
+            'reason' => 'Material',
+            'receipt_filename' => 'expenses/receipt.pdf',
+            'status' => ExpenseStatus::FAILED,
+        ]);
+
+        $table = Livewire::actingAs($admin)->test(ManageExpenses::class);
+        $table->call('updateTableColumnState', 'status', $expense->id, 'approved');
+        $this->assertSame(ExpenseStatus::FAILED, $expense->refresh()->status);
+        Queue::assertNotPushed(SendExpenseToAccounting::class);
+
+        $table->callAction(TestAction::make('approve')->table($expense));
+        $this->assertSame(ExpenseStatus::PROCESSING, $expense->refresh()->status);
+        Queue::assertPushed(SendExpenseToAccounting::class, 1);
+        $table->assertActionHidden(TestAction::make('approve')->table($expense))
+            ->assertActionHidden(TestAction::make('reject')->table($expense));
+        $this->assertSame(ExpenseStatus::PROCESSING, $expense->refresh()->status);
     }
 
     public function test_oil_schema_saves_the_entry_and_redirects(): void

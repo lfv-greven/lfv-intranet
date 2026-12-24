@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
 <body>
 <div>
     <div class="mb-8 flex flex-col items-center">
-        <image class="w-full" src="{{ Vite::asset('resources/images/logo/logo.svg') }}" alt="Logo"/>
+        <img class="w-full" src="logo.svg" alt="Luftfahrtvereinigung Greven"/>
 
         <h1 class="font-bold text-2xl">Team-Beschreibungen</h1>
         <p class="text-justify mt-1">

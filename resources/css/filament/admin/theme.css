@@ -10,3 +10,27 @@
 @theme {
     --color-primary: #f65812;
 }
+
+/* Keep Filament's mobile labels and sorting while the full table is too wide. */
+@container expenses (36rem <= width < 64rem) {
+    .fi-ta-table, .fi-ta-table thead, .fi-ta-table tbody,
+    .fi-ta-table-stacked-header-row, .fi-ta-cell-label {
+        @apply block;
+    }
+
+    .fi-ta-table thead tr:not(.fi-ta-table-stacked-header-row) {
+        @apply hidden;
+    }
+
+    .fi-ta-row {
+        @apply grid grid-cols-2 gap-x-6 px-4 py-2;
+    }
+
+    .fi-ta-cell, .fi-ta-text {
+        @apply p-0 whitespace-normal;
+    }
+
+    .fi-ta-actions {
+        @apply flex-wrap pt-3;
+    }
+}

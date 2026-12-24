@@ -2,44 +2,68 @@
 
 namespace App\Jobs;
 
+use App\Enums\ExpenseStatus;
 use App\Models\Expense;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use App\Services\ExpenseReportService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 
-class SendExpenseToAccounting implements ShouldBeUnique, ShouldQueue
+class SendExpenseToAccounting implements ShouldQueue
 {
     use Queueable;
 
-    /**
-     * Create a new job instance.
-     */
+    public const TIMEOUT = 120;
+
+    public int $tries = 3;
+
+    public int $timeout = self::TIMEOUT;
+
+    public array $backoff = [10, 30];
+
     public function __construct(public Expense $expense) {}
 
-    /**
-     * Execute the job.
-     */
-    public function handle(): void
+    public function handle(ExpenseReportService $reports): void
     {
-        GenerateExpenseReport::dispatchSync($this->expense);
-        $this->expense->refresh();
+        $expense = $this->expense;
+        if ($expense->status !== ExpenseStatus::PROCESSING) {
+            return;
+        }
 
-        Mail::mailer('allinkl')->raw(sprintf(
-            "Erstattung ID: %s\nFür: %s",
-            $this->expense->id,
-            $this->expense->user->name,
-        ), function (Message $message) {
-            $message->subject('Erstattung');
-            $message->to(config('datev.uploadmail_to'));
-            $message->attachData(Storage::get($this->expense->expense_report_filename), basename($this->expense->expense_report_filename));
-        });
+        $pdf = $reports->generate($expense);
+        $body = "Erstattung ID: {$expense->id}\nFür: {$expense->user->name}";
+
+        // Commit before SMTP so a worker restart cannot repeat an uncertain delivery.
+        if (! Expense::whereKey($expense->id)->where('status', ExpenseStatus::PROCESSING)
+            ->update(['status' => ExpenseStatus::VERIFY_DELIVERY])) {
+            return;
+        }
+
+        try {
+            $sent = Mail::mailer(app()->isProduction() ? 'allinkl' : 'array')
+                ->raw($body, function (Message $message) use ($expense, $pdf) {
+                    $message->subject('Erstattung')
+                        ->to(config('datev.uploadmail_to'))
+                        ->attachData($pdf, basename($expense->expense_report_filename), ['mime' => 'application/pdf']);
+                });
+
+            if (! $sent) {
+                throw new RuntimeException('Accounting mail was not sent.');
+            }
+
+            $expense->confirmDelivery();
+        } catch (Throwable $exception) {
+            $this->fail($exception);
+        }
     }
 
-    public function uniqueId()
+    public function failed(): void
     {
-        return $this->expense->id;
+        Expense::whereKey($this->expense->id)
+            ->where('status', ExpenseStatus::PROCESSING)
+            ->update(['status' => ExpenseStatus::FAILED]);
     }
 }
